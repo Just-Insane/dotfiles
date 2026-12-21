@@ -1,0 +1,15 @@
+#!/bin/bash
+# RescueTime Highlights for Git commits; existing project hooks still run.
+message=$(git log -1 --format=%s) || exit 0
+((${#message} >= 20)) || exit 0
+message=${message:0:255}
+key_file="$HOME/.config/rescuetime/api-key"
+if [[ ! -r "$key_file" ]]; then
+  echo 'RescueTime: API key is unavailable; highlight not sent.' >&2
+  exit 0
+fi
+IFS= read -r api_key < "$key_file"
+if ! printf 'header = "Authorization: Bearer %s"\n' "$api_key" | curl --config - --silent --show-error --fail --max-time 10 --output /dev/null --request POST --data-urlencode "highlight_date=$(date +%F)" --data-urlencode "description=$message" --data-urlencode 'source=code commit' https://www.rescuetime.com/anapi/highlights_post; then
+  echo 'RescueTime: could not send commit highlight.' >&2
+fi
+exit 0
