@@ -1,7 +1,0 @@
-{
-  "name": "openfeature",
-  "transport": "streamable_http",
-  "description": "OpenFeature ecosystem and feature flag tools on PCP through Cloudflare Access.",
-  "url": "https://mcp-openfeature.gauthier.id/mcp",
-  "session_mode": "stateless"
-}

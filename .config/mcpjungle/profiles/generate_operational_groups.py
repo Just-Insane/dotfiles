@@ -50,6 +50,10 @@ def classify(tool: dict) -> str:
         return READ if read_hint else ACTIONS
     if server in {"hetzner", "hetzner-control-plane-ro"}:
         return READ if name.startswith(("get_", "list_")) else ACTIONS
+    if server == "infrastructure-operator":
+        # Even observational calls share the privileged operator transport and
+        # therefore remain behind the explicit Actions portal.
+        return ACTIONS
     if server == "macos":
         return READ if action_schema(tool) == {"read"} else ACTIONS
     if server == "matrix-server":

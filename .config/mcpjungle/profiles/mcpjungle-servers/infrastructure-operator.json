@@ -1,0 +1,10 @@
+{
+  "name": "infrastructure-operator",
+  "transport": "stdio",
+  "description": "Audited root operator for the fixed Personal Systems VPS inventory.",
+  "command": "/Users/evie/.local/bin/cloudflare-access-mcp-relay",
+  "args": [
+    "https://mcp-infrastructure-operator.gauthier.id/mcp"
+  ],
+  "session_mode": "stateful"
+}

@@ -1,10 +1,7 @@
 {
   "name": "security-research",
-  "description": "Disposable browser research and diagram rendering; no host execution, credentials, personal data, or write-capable research vault.",
+  "description": "Disposable browser research; no host execution, credentials, personal data, or write-capable research vault.",
   "included_tools": [
-    "d2__compile-d2",
-    "d2__fetch_d2_cheat_sheet",
-    "d2__render-d2",
     "playwright__browser_click",
     "playwright__browser_close",
     "playwright__browser_console_messages",

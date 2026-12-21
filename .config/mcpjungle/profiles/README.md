@@ -5,7 +5,17 @@ It contains only secret-free MCPJungle group definitions and local validation
 helpers. Do not add client tokens, Cloudflare Access credentials, tunnel
 credentials, registry databases, logs, or AI-client configs containing secrets.
 
-## Profiles
+## Scope on Mac Studio
+
+These eight groups describe the legacy desktop setup. The running Mac uses
+satellite, host, executor and status groups with different membership. Do not
+apply these files to the running registry or use them as a permissions backup.
+The short OmniFocus registration in `of.json` remains in use for nested routes.
+The legacy `macos.json` targets the local 4.1.0 overlay built with
+`~/.local/bin/install-mcp-macos-lazy-contact-cache`. The running registry uses a
+separately managed build. Installing the legacy overlay does not switch builds.
+
+## Legacy profiles
 
 | Profile | Intended use | Deliberately absent |
 |---|---|---|
@@ -18,82 +28,33 @@ credentials, registry databases, logs, or AI-client configs containing secrets.
 | `personal-admin` | Task and calendar overview | Mail, messages, contacts, writes, vault |
 | `cloud-infrastructure-read` | Infrastructure inventory | Mutations, SSH, unscoped Cloudflare access |
 
-`read-mostly` and `approved-actions` are the operational pair. The narrower
-profiles remain available as optional building blocks; they are not required
-for ordinary solo use.
+The group generator classifies enabled tools from a compatible registry.
+All infrastructure operator calls require approval, including inventory reads.
+The archived D2, OpenFeature, Matrix notifier and Matrix server registrations
+and their group entries have been removed. Group names alone cannot restrict
+arguments, repositories, rooms or vault paths. Enforce those limits upstream.
 
-MCPJungle groups authorize tool names, not arguments or resource identities.
-Repository, room, calendar, and vault-path boundaries require separate upstream
-credentials or independently registered servers with server-side enforcement.
-
-The operational pair is generated from the live MCPJungle registry by
-`generate_operational_groups.py`. It classifies every enabled tool, rejects
-unknown servers, and verifies that the groups have no overlap and no gaps. The
-current inventory covers Bitwarden, Cloudflare, D2, DigitalOcean, Fantastical,
-GitHub, Hetzner, Last.fm, macOS services, Matrix, Obsidian, OmniFocus,
-OpenFeature, Plaud, Playwright, Sentry, SSH, and tmux.
-
-Secret-free desktop registrations are canonical under `mcpjungle-servers/`.
-The validator compares their transport, session mode, command, and arguments
-with the live registry so runtime drift fails validation. The FastMCP catalog
-is the sole exception: its live HTTP registration contains an authorization
-header and must be reconstructed from Keychain rather than committed.
-
-`mcp-macos` has a reviewed `4.1.0` overlay for the Contacts-cache startup
-regression. Run `~/.local/bin/install-mcp-macos-lazy-contact-cache` before
-registering the tracked `macos.json`; it builds outside `node_modules` and
-only accepts that exact upstream version. Its `--rollback` removes the overlay;
-restore the upstream profile before restarting MCPJungle.
-
-`of.json` deliberately duplicates the OmniFocus provider under a short server
-name. Direct Mac profiles continue to use the descriptive `omnifocus` name;
-PCP's nested Mac-satellite groups use `of` so the final MCPJungle tool names
-stay within Cloudflare MCP Portal's 40-character limit.
-
-Sensitive reads are deliberately routed through `approved-actions`. This
-includes Bitwarden vault contents, SSH file transfer and execution, tmux
-session mutation, Matrix actions, and any multiplexed tool that can write based
-on its arguments. Bitwarden exposes its complete surface, including destructive
-operations, but only its status check is available automatically.
-
-## Validate
+## Offline validation
 
 ```sh
-python3 ~/.config/mcpjungle/profiles/validate_profiles.py \
-  ~/.config/mcpjungle/profiles/mcpjungle-groups \
-  --db ~/.local/share/mcpjungle/mcpjungle.db
+cd ~/.config/mcpjungle/profiles
+python3 -B validate_profiles.py mcpjungle-groups
 ```
 
-With `--db`, validation also proves that the two operational groups exactly
-match the fail-closed classifier and checks these runtime invariants:
+This checks the group definitions. Adding `--db` compares a compatible SQLite
+registry with the templates and should report drift on the current Mac.
+Only use `apply_groups.sh` with a reviewed, backed-up legacy target.
+Keep per-call approval on the actions route.
 
-- D2 remains an in-memory renderer without `-write-files`;
-- Playwright remains headless and isolated, with its working directory and
-  bounded output directory both set to
-  `~/.local/share/mcp-relay/output/playwright`;
-- Cloudflare and Plaud Node processes trust the installed Cloudflare Gateway
-  CA through the secret-safe runtime wrapper; and
-- every enabled desktop server except the bearer-backed catalog has a tracked,
-  secret-free registration matching the live registry.
+## Credential dependencies
 
-## Apply after approval
+The local portal and Cloudflare service relays read scoped credentials through
+`vault-runtime-secret`. Provision the private CA, AppRole files and local Vault
+tunnel separately. The legacy GitHub, Hetzner, Matrix and Sentry adapters need
+a working Bitwarden Secrets Manager machine account in Keychain. Verify access
+before reusing them. The GitHub LaunchAgent has been retired.
 
-Back up the registry database and review every JSON file first. The script
-refuses to run without an explicit environment flag and skips change profiles
-unless separately enabled.
-
-```sh
-MCPJUNGLE_DB="$HOME/.local/share/mcpjungle/mcpjungle.db" \
-APPLY_MCPJUNGLE_GROUPS=1 \
-  ~/.config/mcpjungle/profiles/apply_groups.sh
-```
-
-After creation, keep `read-mostly` available automatically and configure
-`approved-actions` with per-call prompting. Negative-test both endpoints before
-retiring `/mcp`. Separate client/profile credentials remain a future hardening
-option rather than a prerequisite for the two-route cutover.
-
-## Live two-route wiring
+## Historical portal and VPS notes
 
 The Cloudflare MCP Portal endpoints are:
 
@@ -109,7 +70,7 @@ call to the actions portal as approval-gated.
 
 `~/.local/bin/mcp-portal-relay read|actions` is the secret-safe stdio adapter
 for local clients. It retrieves the Cloudflare Access service-token values from
-the macOS Keychain at runtime; credentials must not be copied into tracked
+the local Vault helper at runtime; credentials must not be copied into tracked
 configuration.
 
 Codex uses `default_tools_approval_mode = "auto"` for the read adapter and
@@ -138,7 +99,7 @@ Cloudflare SSH uses separate human and machine applications:
   after human Access login.
 - `ssh-agent-vps.gauthier.id` and `ssh-agent-desktop.gauthier.id` accept only
   the dedicated agent service token. `~/.local/bin/cloudflare-ssh-proxy` reads
-  that credential from Keychain at runtime.
+  the VPS credential from Keychain and the desktop credential from Vault.
 - `matrix-vps-cf` and `desktop-cf` are the corresponding OpenSSH aliases.
 
 The existing SSH MCP reaches the VPS through the local
@@ -159,12 +120,6 @@ verified through each portal and the corresponding upstream requests appear in
 Gateway HTTP logs. Cloudflare's native MCP Portal Logs view still returns no
 rows; treat that as an unresolved structured-telemetry issue rather than as an
 absence of Gateway audit data.
-
-The local GitHub MCP runs through `mcp-github-relay`, which reads its credential
-from Keychain. Because Cloudflare Gateway inspects local HTTPS traffic, the
-GitHub container mounts the WARP-managed CA copy at
-`~/.local/share/cloudflare/installed_cert.pem`; that generated certificate is
-not tracked.
 
 ## Artifact-return semantics
 
