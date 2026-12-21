@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>KeepAlive</key>
+	<true/>
+	<key>Label</key>
+	<string>com.gauthier.matrix-mcp-listener</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/evie/.local/bin/cloudflare-ssh-listener</string>
+		<string>ssh-agent-vps.gauthier.id</string>
+		<string>127.0.0.1:2222</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>/Users/evie/Library/Logs/mcp-relay/matrix-listener.err.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/evie/Library/Logs/mcp-relay/matrix-listener.log</string>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+</dict>
+</plist>
