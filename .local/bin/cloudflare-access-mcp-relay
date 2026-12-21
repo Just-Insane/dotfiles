@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+
+url=${1:?usage: cloudflare-access-mcp-relay URL}
+case "$url" in
+  https://mcp-d2.gauthier.id/mcp|\
+  https://mcp-openfeature.gauthier.id/mcp|\
+  https://mcp-hetzner-control-plane-ro.gauthier.id/sse)
+    secret_contract=mcp-read
+    ;;
+  https://mcp-infrastructure-operator.gauthier.id/mcp)
+    secret_contract=mcp-actions
+    ;;
+  *)
+    echo "unsupported PCP MCP route: $url" >&2
+    exit 2
+    ;;
+esac
+
+export MCP_CF_ACCESS_CLIENT_ID MCP_CF_ACCESS_CLIENT_SECRET
+case "$secret_contract" in
+  mcp-read)
+    MCP_CF_ACCESS_CLIENT_ID=$("$HOME/.local/bin/vault-runtime-secret" mcp-read MCP_READ_CLOUDFLARE_ACCESS_CLIENT_ID)
+    MCP_CF_ACCESS_CLIENT_SECRET=$("$HOME/.local/bin/vault-runtime-secret" mcp-read MCP_READ_CLOUDFLARE_ACCESS_CLIENT_SECRET)
+    ;;
+  mcp-actions)
+    MCP_CF_ACCESS_CLIENT_ID=$("$HOME/.local/bin/vault-runtime-secret" mcp-actions MCP_ACTIONS_CLOUDFLARE_ACCESS_CLIENT_ID)
+    MCP_CF_ACCESS_CLIENT_SECRET=$("$HOME/.local/bin/vault-runtime-secret" mcp-actions MCP_ACTIONS_CLOUDFLARE_ACCESS_CLIENT_SECRET)
+    ;;
+esac
+
+exec /Users/evie/.nvm/versions/node/v24.14.1/bin/node \
+  /Users/evie/.local/share/mcp-relay/node_modules/mcp-remote/dist/proxy.js \
+  "$url" \
+  --header 'CF-Access-Client-Id: ${MCP_CF_ACCESS_CLIENT_ID}' \
+  --header 'CF-Access-Client-Secret: ${MCP_CF_ACCESS_CLIENT_SECRET}'
