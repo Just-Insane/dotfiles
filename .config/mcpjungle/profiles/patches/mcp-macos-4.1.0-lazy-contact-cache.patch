@@ -59,3 +59,249 @@
                      });
                      const jxaResult = await executeJxaWithRetry(jxaScript, 10000, 'Mail');
                      if (jxaResult?.content) {
+--- a/dist/tools/definitions.js
++++ b/dist/tools/definitions.js
+@@ -368,6 +368,16 @@
+                 account: {
+                     type: 'string',
+                     description: 'Account name to scope mailbox reads (optional).',
++                },
++                receivedAfter: {
++                    type: 'string',
++                    format: 'date-time',
++                    description: 'Exclusive received-time lower bound for read lists/searches, as ISO 8601 with an explicit timezone. Applied before pagination. Not supported with id or mailbox="_list".',
++                },
++                receivedBefore: {
++                    type: 'string',
++                    format: 'date-time',
++                    description: 'Exclusive received-time upper bound for read lists/searches, as ISO 8601 with an explicit timezone. Applied before pagination. Not supported with id or mailbox="_list".',
+                 },
+                 limit: {
+                     type: 'number',
+--- a/dist/tools/handlers/mailHandlers.js
++++ b/dist/tools/handlers/mailHandlers.js
+@@ -158,6 +158,13 @@
+             const limit = validated.limit ?? 50;
+             const offset = validated.offset ?? 0;
+             const paginationMeta = { limit, offset };
++            const bounds = validated.receivedAfter !== undefined ||
++                validated.receivedBefore !== undefined
++                ? {
++                    receivedAfter: validated.receivedAfter,
++                    receivedBefore: validated.receivedBefore,
++                }
++                : undefined;
+             // Find mail from a contact by name
+             // 1. Try resolving contact → emails → search by email
+             // 2. Fall back to searching Mail's sender display names directly
+@@ -167,7 +174,7 @@
+                 try {
+                     const handles = await contactResolver.resolveNameToHandles(validated.contact);
+                     if (handles && handles.emails.length > 0) {
+-                        messages = await searchBySenderEmails(handles.emails, limit);
++                        messages = await searchBySenderEmails(handles.emails, limit, bounds);
+                     }
+                 }
+                 catch (error) {
+@@ -180,7 +187,7 @@
+                 }
+                 // Fall back to searching by sender display name in Mail DB
+                 if (messages.length === 0) {
+-                    messages = await searchBySenderName(validated.contact, limit);
++                    messages = await searchBySenderName(validated.contact, limit, bounds);
+                 }
+                 if (validated.enrichContacts !== false) {
+                     messages = await enrichMailSenders(messages);
+@@ -207,7 +214,7 @@
+                 if (!match) {
+                     return `Mailbox "${validated.mailbox}" not found. Use mailbox: "_list" to see available mailboxes.`;
+                 }
+-                let messages = await listMailboxMessages(match.url, limit, offset);
++                let messages = await listMailboxMessages(match.url, limit, offset, bounds);
+                 if (validated.enrichContacts !== false) {
+                     messages = await enrichMailSenders(messages);
+                 }
+@@ -215,14 +222,14 @@
+             }
+             // Search
+             if (validated.search) {
+-                let messages = await searchMessages(validated.search, limit, offset);
++                let messages = await searchMessages(validated.search, limit, offset, bounds);
+                 if (validated.enrichContacts !== false) {
+                     messages = await enrichMailSenders(messages);
+                 }
+                 return formatListMarkdown(`Mail matching "${validated.search}"`, messages, formatMailMarkdown, 'No messages found matching search.', { pagination: paginationMeta, includeTimezone: true });
+             }
+             // Default: list inbox
+-            let messages = await listInboxMessages(limit, offset);
++            let messages = await listInboxMessages(limit, offset, bounds);
+             if (validated.enrichContacts !== false) {
+                 messages = await enrichMailSenders(messages);
+             }
+--- a/dist/utils/sqliteMailReader.js
++++ b/dist/utils/sqliteMailReader.js
+@@ -5,7 +5,7 @@
+  *
+  * Schema key tables:
+  * - messages: ROWID, sender (FK→addresses), subject (FK→subjects), summary (FK→summaries),
+- *   mailbox (FK→mailboxes), date_received (seconds since 2001-01-01), read, deleted, flags
++ *   mailbox (FK→mailboxes), date_received (Unix seconds), read, deleted, flags
+  * - addresses: ROWID, address, comment (display name)
+  * - subjects: ROWID, subject
+  * - summaries: ROWID, summary (message preview text)
+@@ -130,6 +130,22 @@
+   AND mb.url NOT LIKE '%/Sent'
+   AND mb.url NOT LIKE '%/Drafts'
+ `;
++/** Bounds are numeric Unix seconds; never interpolate caller-provided SQL. */
++function receivedTimeSql(bounds) {
++    const after = bounds?.receivedAfter === undefined
++        ? undefined
++        : Date.parse(bounds.receivedAfter) / 1000;
++    const before = bounds?.receivedBefore === undefined
++        ? undefined
++        : Date.parse(bounds.receivedBefore) / 1000;
++    if ((after !== undefined && !Number.isFinite(after)) ||
++        (before !== undefined && !Number.isFinite(before)) ||
++        (after !== undefined && before !== undefined && after >= before)) {
++        throw new SqliteMailAccessError('Invalid received-time bounds', false);
++    }
++    return `${after === undefined ? '' : `AND m.date_received > ${after}`}
++${before === undefined ? '' : `AND m.date_received < ${before}`}`;
++}
+ // --- Public API ---
+ /**
+  * Lists inbox messages sorted by date (most recent first).
+@@ -139,7 +155,7 @@
+  * 2. Messages labeled as INBOX via the `labels` table (Gmail stores messages
+  *    in "All Mail" and uses labels for INBOX membership)
+  */
+-export async function listInboxMessages(limit, offset) {
++export async function listInboxMessages(limit, offset, bounds) {
+     const query = `
+     ${BASE_SELECT}
+     WHERE m.deleted = 0
+@@ -151,7 +167,8 @@
+         WHERE LOWER(imb.url) LIKE '%/inbox'
+       )
+     )
+-    ORDER BY m.date_received DESC
++    ${receivedTimeSql(bounds)}
++    ORDER BY m.date_received DESC, m.ROWID DESC
+     LIMIT ${limit} OFFSET ${offset}
+   `;
+     const output = await runSqlite(query);
+@@ -160,7 +177,7 @@
+ /**
+  * Searches messages by subject, sender address, sender name, or summary content.
+  */
+-export async function searchMessages(term, limit, offset) {
++export async function searchMessages(term, limit, offset, bounds) {
+     const escaped = escapeLikeWildcards(escapeSql(term));
+     const query = `
+     ${BASE_SELECT}
+@@ -172,7 +189,8 @@
+       OR a.comment LIKE '%${escaped}%' ESCAPE '\\'
+       OR sm.summary LIKE '%${escaped}%' ESCAPE '\\'
+     )
+-    ORDER BY m.date_received DESC
++    ${receivedTimeSql(bounds)}
++    ORDER BY m.date_received DESC, m.ROWID DESC
+     LIMIT ${limit} OFFSET ${offset}
+   `;
+     const output = await runSqlite(query);
+@@ -182,7 +200,7 @@
+  * Searches messages by sender email addresses (for contact reverse lookup).
+  * Excludes Trash/Junk/Sent/Drafts.
+  */
+-export async function searchBySenderEmails(emails, limit) {
++export async function searchBySenderEmails(emails, limit, bounds) {
+     if (emails.length === 0)
+         return [];
+     const conditions = emails
+@@ -193,7 +211,8 @@
+     WHERE m.deleted = 0
+     ${SKIP_MAILBOXES}
+     AND (${conditions})
+-    ORDER BY m.date_received DESC
++    ${receivedTimeSql(bounds)}
++    ORDER BY m.date_received DESC, m.ROWID DESC
+     LIMIT ${limit}
+   `;
+     const output = await runSqlite(query);
+@@ -204,14 +223,15 @@
+  * Fallback when contact has no email or email-based search returns 0.
+  * Excludes Trash/Junk/Sent/Drafts.
+  */
+-export async function searchBySenderName(name, limit) {
++export async function searchBySenderName(name, limit, bounds) {
+     const escaped = escapeLikeWildcards(escapeSql(name));
+     const query = `
+     ${BASE_SELECT}
+     WHERE m.deleted = 0
+     ${SKIP_MAILBOXES}
+     AND a.comment LIKE '%${escaped}%' ESCAPE '\\'
+-    ORDER BY m.date_received DESC
++    ${receivedTimeSql(bounds)}
++    ORDER BY m.date_received DESC, m.ROWID DESC
+     LIMIT ${limit}
+   `;
+     const output = await runSqlite(query);
+@@ -270,7 +290,7 @@
+  * 2. Messages labeled with this mailbox via the `labels` table (Gmail stores
+  *    all messages in "All Mail" and uses labels for folder membership)
+  */
+-export async function listMailboxMessages(mailboxUrl, limit, offset) {
++export async function listMailboxMessages(mailboxUrl, limit, offset, bounds) {
+     const escaped = escapeSql(mailboxUrl);
+     const query = `
+     ${BASE_SELECT}
+@@ -283,7 +303,8 @@
+         WHERE lmb.url = '${escaped}'
+       )
+     )
+-    ORDER BY m.date_received DESC
++    ${receivedTimeSql(bounds)}
++    ORDER BY m.date_received DESC, m.ROWID DESC
+     LIMIT ${limit} OFFSET ${offset}
+   `;
+     const output = await runSqlite(query);
+--- a/dist/validation/schemas.js
++++ b/dist/validation/schemas.js
+@@ -208,14 +208,35 @@
+     name: RequiredListNameSchema,
+ });
+ // --- Mail Schemas ---
+-export const ReadMailSchema = z.object({
++export const ReadMailSchema = z
++    .object({
+     id: SafeMailIdSchema.optional(),
+     search: SafeSearchSchema,
+     mailbox: createOptionalSafeTextSchema(VALIDATION.MAX_LIST_NAME_LENGTH, 'Mailbox'),
+     account: createOptionalSafeTextSchema(VALIDATION.MAX_LIST_NAME_LENGTH, 'Account'),
+     enrichContacts: z.boolean().optional().default(true),
+     contact: createOptionalSafeTextSchema(VALIDATION.MAX_TITLE_LENGTH, 'Contact name'),
++    receivedAfter: z.string().datetime({ offset: true }).optional(),
++    receivedBefore: z.string().datetime({ offset: true }).optional(),
+     ...PaginationFields,
++})
++    .superRefine((value, ctx) => {
++    if (value.receivedAfter === undefined && value.receivedBefore === undefined)
++        return;
++    if (value.id || value.mailbox === '_list') {
++        ctx.addIssue({
++            code: 'custom',
++            message: 'Received-time bounds require a message list or search',
++        });
++    }
++    if (value.receivedAfter &&
++        value.receivedBefore &&
++        Date.parse(value.receivedAfter) >= Date.parse(value.receivedBefore)) {
++        ctx.addIssue({
++            code: 'custom',
++            message: 'receivedAfter must precede receivedBefore',
++        });
++    }
+ });
+ export const CreateMailSchema = z.object({
+     subject: SafeTextSchema,
