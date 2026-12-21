@@ -1,9 +1,8 @@
-# Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
-# Initialization code that may require console input (password prompts, [y/n]
-# confirmations, etc.) must go above this block; everything else may go below.
-# Skip instant prompt in VS Code — it buffers shell startup output, causing
-# Copilot agent terminals to read stale buffered output instead of command output.
-if [[ "$TERM_PROGRAM" != "vscode" ]] && [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+# Powerlevel10k redirects the terminal during initialization. Remember the real TTY.
+typeset -i _shell_has_tty=0
+[[ -o interactive && -t 0 && -t 1 && $TERM != (dumb|emacs) ]] && _shell_has_tty=1
+if (( _shell_has_tty )) && [[ $TERM_PROGRAM != vscode && -z $INSIDE_EMACS &&
+    -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
 fi
 
@@ -39,7 +38,7 @@ HYPHEN_INSENSITIVE="true"
 # Uncomment one of the following lines to change the auto-update behavior
 # Disable OMZ auto-update in VS Code terminals — the update check does a git
 # fetch over SSH which can hang in restricted agent environments.
-if [[ "$TERM_PROGRAM" == "vscode" ]]; then
+if (( ! _shell_has_tty )) || [[ $TERM_PROGRAM == vscode || -n $INSIDE_EMACS ]]; then
     zstyle ':omz:update' mode disabled
 else
     zstyle ':omz:update' mode auto      # update automatically without asking
@@ -167,7 +166,6 @@ else
       cp
       dircycle
       dotenv
-      emacs
       encode64
       extract
       git
@@ -190,6 +188,8 @@ else
       fast-syntax-highlighting
       history-substring-search  # must come after fast-syntax-highlighting
     )
+    # OMZ's Emacs plugin emits ANSI Term tracking codes in embedded shells.
+    [[ -z $INSIDE_EMACS ]] && plugins+=(emacs)
     # Load iTerm2 shell integration only when actually running in iTerm2
     [[ "$TERM_PROGRAM" == "iTerm.app" ]] && plugins+=(iterm2)
 fi
@@ -198,12 +198,9 @@ fi
 zstyle ':completion::complete:*' use-cache on
 zstyle ':completion::complete:*' cache-path "${XDG_CACHE_HOME:-$HOME/.cache}/zsh/completion-cache"
 
-ZSH_THEME="powerlevel10k/powerlevel10k"
-source $ZSH/oh-my-zsh.sh
-
-# history-substring-search: type a prefix then press Up/Down to cycle matching history
-bindkey '^[[A' history-substring-search-up
-bindkey '^[[B' history-substring-search-down
+ZSH_THEME=""
+(( _shell_has_tty )) && ZSH_THEME="powerlevel10k/powerlevel10k"
+source "$ZSH/oh-my-zsh.sh"
 
 # Emacs paths
 export PATH="/usr/texbin:$PATH"
@@ -233,19 +230,17 @@ npm()  { _load_nvm; npm  "$@"; }
 npx()  { _load_nvm; npx  "$@"; }
 pnpm() { _load_nvm; pnpm "$@"; }
 
-# export ALTERNATE_EDITOR=""
-export EDITOR="emacsclient -t"           # $EDITOR opens in terminal
-export VISUAL="emacsclient -c -a emacs"  # $VISUAL opens in GUI mode
+# Both clients start a daemon on demand via the empty alternate editor.
 export ALTERNATE_EDITOR=""
-
-alias ec="emacsclient -c -a emacs -n"
+export EDITOR="emacsclient -t"
+export VISUAL="emacsclient -c"
+alias ec="emacsclient -c -n"
 alias et="emacsclient -t"
-#alias emacs="emacsclient -c -a emacs -n"
 
 alias config='/usr/bin/git --git-dir=$HOME/.cfg/ --work-tree=$HOME'
 
 # https://github.com/drduh/YubiKey-Guide#replace-agents
-export GPG_TTY="$(tty)"
+[[ -n $TTY ]] && export GPG_TTY="$TTY"
 if [[ "$TERM_PROGRAM" != "vscode" ]]; then
     gpgconf --launch gpg-agent
     export SSH_AUTH_SOCK=$(gpgconf --list-dirs agent-ssh-socket)
@@ -430,6 +425,15 @@ if command -v zoxide >/dev/null; then
 fi
 unset _zoxide_cache
 
+# fzf completions
+(( _shell_has_tty )) && [[ -r ~/.fzf.zsh ]] && source ~/.fzf.zsh
+
+# Wire fzf to use fd - faster, respects .gitignore, finds hidden files
+export FZF_DEFAULT_COMMAND='fd --type f --hidden --follow --exclude .git'
+export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+export FZF_ALT_C_COMMAND='fd --type d --hidden --follow --exclude .git'
+export FZF_DEFAULT_OPTS='--height 40% --layout=reverse --border'
+
 # atuin - history on steroids (brew install atuin)
 # Replaces Ctrl+R with fuzzy search, timestamps, per-directory/host filtering
 _atuin_cache="${XDG_CACHE_HOME:-$HOME/.cache}/atuin-init.zsh"
@@ -441,17 +445,27 @@ if command -v atuin >/dev/null; then
 fi
 unset _atuin_cache
 
-# fzf completions
-[ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
+if (( _shell_has_tty )); then
+    bindkey '^[[A' history-substring-search-up
+    bindkey '^[[B' history-substring-search-down
+    bindkey '^[OA' history-substring-search-up
+    bindkey '^[OB' history-substring-search-down
+fi
 
-# Wire fzf to use fd - faster, respects .gitignore, finds hidden files
-export FZF_DEFAULT_COMMAND='fd --type f --hidden --follow --exclude .git'
-export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
-export FZF_ALT_C_COMMAND='fd --type d --hidden --follow --exclude .git'
-export FZF_DEFAULT_OPTS='--height 40% --layout=reverse --border'
+if (( _shell_has_tty )) && [[ -n $TMUX && $LC_TERMINAL == iTerm2 ]]; then
+    bindkey -s $'\e[?64;1;2;4;6;17;18;21;22;52c' ''  # primary attributes
+    bindkey -s $'\e[>64;2500;0c' ''                  # secondary attributes
+    bindkey -s $'\e[?2026;2$y' ''                    # synchronized output
+    if [[ -n $LC_TERMINAL_VERSION ]]; then
+        bindkey -s $'\eP>|iTerm2 '"$LC_TERMINAL_VERSION"$'\e\\' ''
+    fi
+fi
 
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
-[[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
+if (( _shell_has_tty )) && [[ -r ~/.p10k.zsh ]]; then
+    source ~/.p10k.zsh
+    typeset -g POWERLEVEL9K_NVM_SHOW_SYSTEM=false
+fi
 
 # -- Default tmux session ------------------------------------------------------
 # Auto-create the "Default" session with four general-purpose windows.
@@ -477,10 +491,10 @@ _create_default_tmux_session() {
 
   tmux select-window -t Default:General
 }
-[[ "$TERM_PROGRAM" != "vscode" ]] && _create_default_tmux_session
+(( _shell_has_tty )) && [[ -z $INSIDE_EMACS ]] && _create_default_tmux_session
 
 # -- Claude tmux session -------------------------------------------------------
-# Auto-create the "claude" session with three remote-enabled Claude CLI windows.
+# Auto-create the "claude" session with up to four remote-enabled Claude CLI windows.
 # Runs on every non-vscode shell that starts outside tmux; the has-session guard
 # makes it a no-op once the session exists.
 _create_claude_tmux_session() {
@@ -506,16 +520,23 @@ _create_claude_tmux_session() {
   tmux send-keys -t claude:MDAD 'claude --remote-control MDAD' Enter
 
   # 4. Knowledge-Platform
-  tmux new-window -t claude -n Knowledge-Platform -c "$HOME/git/Knowledge-Platform"
-  tmux send-keys -t claude:Knowledge-Platform 'claude --remote-control Knowledge-Platform' Enter
+  if [[ -d "$HOME/git/Knowledge-Platform" ]] &&
+     tmux new-window -t claude -n Knowledge-Platform -c "$HOME/git/Knowledge-Platform"; then
+    tmux send-keys -t claude:Knowledge-Platform 'claude --remote-control Knowledge-Platform' Enter
+  fi
 
   tmux select-window -t claude:Charm
 }
-[[ "$TERM_PROGRAM" != "vscode" ]] && _create_claude_tmux_session
+(( _shell_has_tty )) && [[ -z $INSIDE_EMACS ]] && _create_claude_tmux_session
 
 # VS Code shell integration — must be sourced LAST, after p10k, so its precmd/preexec
 # hooks are appended on top of p10k's and not overwritten by it.
-[[ "$TERM_PROGRAM" == "vscode" ]] && . "$(code --locate-shell-integration-path zsh)"
+if (( _shell_has_tty )) && [[ $TERM_PROGRAM == vscode ]] && command -v code >/dev/null; then
+    _vscode_shell_integration="$(code --locate-shell-integration-path zsh)"
+    [[ -r "$_vscode_shell_integration" ]] && source "$_vscode_shell_integration"
+    unset _vscode_shell_integration
+fi
+unset _shell_has_tty
 
 # --- mssh / mosh auto-connect (added by mosh-setup) ---
 _mssh_get_host() {

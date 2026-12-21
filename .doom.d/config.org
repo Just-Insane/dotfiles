@@ -386,20 +386,13 @@ My user information.
       user-mail-address "evie@gauthier.id")
 #+end_src
 
-Fix unicode support when running Doom Emacs in daemon mode.
+Use the same fixed-width font as iTerm on this Mac. Doom’s Unicode module
+already handles new graphical frames, even when the first client is a terminal.
 
-#+BEGIN_SRC emacs-lisp
-(defun unicode-fonts-setup-h (frame)
-  "Run unicode-fonts-setup, then remove the hook."
-  (progn
-    (select-frame frame)
-    (unicode-fonts-setup)
-    (message "Removing unicode-fonts-setup to after-make-frame-functions hook")
-    (remove-hook 'after-make-frame-functions 'unicode-fonts-setup-h)
-    ))
-
-(add-hook 'after-make-frame-functions 'unicode-fonts-setup-h nil)
-#+END_SRC
+#+begin_src emacs-lisp
+(when (eq system-type 'darwin)
+  (setq doom-font (font-spec :family "MesloLGS NF" :size 12)))
+#+end_src
 
 Automatic Light/Dark Theme
 
@@ -427,7 +420,7 @@ Automatic Light/Dark Theme
   ;; issues with an early start of the emacs daemon using systemd, which causes
   ;; problems with the DBus connection that auto-dark mode relies upon.
   (defun my-auto-dark-init-h ()
-    (auto-dark-mode)
+    (auto-dark-mode 1)
     (remove-hook 'server-after-make-frame-hook #'my-auto-dark-init-h)
     (remove-hook 'after-init-hook #'my-auto-dark-init-h))
   (let ((hook (if (daemonp)
@@ -456,10 +449,6 @@ Enable showing a word count in the modeline. This is only shown for the modes li
 
 #+begin_src emacs-lisp
 (setq doom-modeline-enable-word-count t)
-#+end_src
-
-#+begin_src emacs-lisp
-(setq! doom-unicode-font (font-spec :family "MesloLGS NF" :size 12))
 #+end_src
 
 Fix Env (ssh/gpg sockets)
@@ -1150,7 +1139,11 @@ Load snippets from yasnippet-snippets
 #+end_src
 
 ** MCP
- 
+
+Only the configured GitHub server needs auth-source. Resolve its token at
+launch and keep it local to the child process. Starting Emacs, loading the
+hub and using the filesystem server should never prompt for that token.
+
 #+begin_src emacs-lisp :tangle packages.el
 (package! mcp
   :recipe (:host github :repo "lizqwerscott/mcp.el"))
@@ -1179,21 +1172,30 @@ Load snippets from yasnippet-snippets
     (or (my/get-github-token)
         (user-error "No GitHub token found in ~/.authinfo.gpg for api.github.com")))
 
-  (setq mcp-hub-servers
-        `(("filesystem" . (:command "npx"
-                           :args ("-y" "@modelcontextprotocol/server-filesystem")
-                           :roots ("~/projects" "~/git" "~/Sync")))
+  (defconst my/github-mcp-server
+    '("github" :command "docker"
+      :args ("run" "-i" "--rm"
+             "-e" "GITHUB_PERSONAL_ACCESS_TOKEN"
+             "-e" "GITHUB_TOOLSETS=default,actions"
+             "ghcr.io/github/github-mcp-server")))
 
-          ("github" . (:command "docker"
-                       :args ("run" "-i" "--rm"
-                              "-e" "GITHUB_PERSONAL_ACCESS_TOKEN"
-                              "-e" "GITHUB_TOOLSETS=default,actions"
-                              "ghcr.io/github/github-mcp-server")
-                       :env (:GITHUB_PERSONAL_ACCESS_TOKEN
-                             ,(my/get-github-token-or-error))))))
+  (setq mcp-hub-servers
+        `(("filesystem" :command "npx"
+           :args ("-y" "@modelcontextprotocol/server-filesystem")
+           :roots ("~/projects" "~/git" "~/Sync"))
+          ,my/github-mcp-server))
+
+  (defun my/mcp-with-github-auth (start server &rest args)
+    "Pass credentials only to the configured GitHub Docker launch."
+    (if (equal server my/github-mcp-server)
+        (let ((process-environment (copy-sequence process-environment)))
+          (setenv "GITHUB_PERSONAL_ACCESS_TOKEN" (my/get-github-token-or-error))
+          (apply start server args))
+      (apply start server args)))
 
   :config
-  (require 'mcp-hub))
+  (require 'mcp-hub)
+  (advice-add 'mcp-hub--start-server :around #'my/mcp-with-github-auth))
 
 ;; Optional: auto-start configured MCP servers after startup.
 ;; Leave commented until you've verified both servers work manually.

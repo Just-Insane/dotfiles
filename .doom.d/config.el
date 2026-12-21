@@ -60,16 +60,8 @@
 (setq user-full-name "Evie Gauthier"
       user-mail-address "evie@gauthier.id")
 
-(defun unicode-fonts-setup-h (frame)
-  "Run unicode-fonts-setup, then remove the hook."
-  (progn
-    (select-frame frame)
-    (unicode-fonts-setup)
-    (message "Removing unicode-fonts-setup to after-make-frame-functions hook")
-    (remove-hook 'after-make-frame-functions 'unicode-fonts-setup-h)
-    ))
-
-(add-hook 'after-make-frame-functions 'unicode-fonts-setup-h nil)
+(when (eq system-type 'darwin)
+  (setq doom-font (font-spec :family "MesloLGS NF" :size 12)))
 
 (setq auto-dark-allow-osascript t)
 (use-package! auto-dark
@@ -89,7 +81,7 @@
   ;; issues with an early start of the emacs daemon using systemd, which causes
   ;; problems with the DBus connection that auto-dark mode relies upon.
   (defun my-auto-dark-init-h ()
-    (auto-dark-mode)
+    (auto-dark-mode 1)
     (remove-hook 'server-after-make-frame-hook #'my-auto-dark-init-h)
     (remove-hook 'after-init-hook #'my-auto-dark-init-h))
   (let ((hook (if (daemonp)
@@ -106,8 +98,6 @@
       delete-by-moving-to-trash t)
 
 (setq doom-modeline-enable-word-count t)
-
-(setq! doom-unicode-font (font-spec :family "MesloLGS NF" :size 12))
 
 (doom-load-envvars-file "~/.doom.d/myenv")
 (after! auth-source
@@ -329,21 +319,30 @@ Refer to `org-agenda-prefix-format' for more information."
     (or (my/get-github-token)
         (user-error "No GitHub token found in ~/.authinfo.gpg for api.github.com")))
 
-  (setq mcp-hub-servers
-        `(("filesystem" . (:command "npx"
-                           :args ("-y" "@modelcontextprotocol/server-filesystem")
-                           :roots ("~/projects" "~/git" "~/Sync")))
+  (defconst my/github-mcp-server
+    '("github" :command "docker"
+      :args ("run" "-i" "--rm"
+             "-e" "GITHUB_PERSONAL_ACCESS_TOKEN"
+             "-e" "GITHUB_TOOLSETS=default,actions"
+             "ghcr.io/github/github-mcp-server")))
 
-          ("github" . (:command "docker"
-                       :args ("run" "-i" "--rm"
-                              "-e" "GITHUB_PERSONAL_ACCESS_TOKEN"
-                              "-e" "GITHUB_TOOLSETS=default,actions"
-                              "ghcr.io/github/github-mcp-server")
-                       :env (:GITHUB_PERSONAL_ACCESS_TOKEN
-                             ,(my/get-github-token-or-error))))))
+  (setq mcp-hub-servers
+        `(("filesystem" :command "npx"
+           :args ("-y" "@modelcontextprotocol/server-filesystem")
+           :roots ("~/projects" "~/git" "~/Sync"))
+          ,my/github-mcp-server))
+
+  (defun my/mcp-with-github-auth (start server &rest args)
+    "Pass credentials only to the configured GitHub Docker launch."
+    (if (equal server my/github-mcp-server)
+        (let ((process-environment (copy-sequence process-environment)))
+          (setenv "GITHUB_PERSONAL_ACCESS_TOKEN" (my/get-github-token-or-error))
+          (apply start server args))
+      (apply start server args)))
 
   :config
-  (require 'mcp-hub))
+  (require 'mcp-hub)
+  (advice-add 'mcp-hub--start-server :around #'my/mcp-with-github-auth))
 
 ;; Optional: auto-start configured MCP servers after startup.
 ;; Leave commented until you've verified both servers work manually.
