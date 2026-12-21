@@ -78,9 +78,9 @@ environment lookups. Missing or duplicate objects stop the wrapper before
 Ansible starts. Machine accounts need read access only during normal operation;
 secret creation and rotation use a short, deliberate write window.
 
-The Mac catalog publisher is retired. The local LaunchAgent and the old GitHub, Hetzner, Matrix notifier, vault access and VPS listener jobs were disabled and unloaded. The separate Matrix listener, MCPJungle and Cloudflare tunnel remain independent. The catalog code below documents the historical desktop workflow. Current shared skills come from the engineering control plane.
+The Mac catalog publisher is retired. The local LaunchAgent and the old GitHub, Hetzner, Matrix notifier, vault access and VPS listener jobs were disabled and unloaded. The separate Matrix listener, MCPJungle and Cloudflare tunnel remain independent. The catalog server remains tracked. The retired desktop publisher, sync wrapper and builder are omitted from restores. The following notes record their historical behavior. Current shared skills come from the engineering control plane.
 
-The sync requires Python 3 with PyYAML. It includes Knowledge Vault prompts,
+The retired sync required Python 3 with PyYAML. It includes Knowledge Vault prompts,
 user-level Agents/Claude/Codex skills, the skills currently present on Charm's
 `origin/main`, and skills from plugins currently enabled in Claude and Codex.
 System skills, disabled plugins, binary assets, credentials, worktrees, and
