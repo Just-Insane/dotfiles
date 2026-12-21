@@ -78,21 +78,7 @@ environment lookups. Missing or duplicate objects stop the wrapper before
 Ansible starts. Machine accounts need read access only during normal operation;
 secret creation and rotation use a short, deliberate write window.
 
-Refresh and deploy the prompt/skill catalog from the desktop with:
-
-```sh
-~/.config/mcpjungle/profiles/vps/catalog/publish.sh
-```
-
-`com.gauthier.mcp-catalog-publish` runs the same operation daily at 04:15.
-It builds a staged snapshot, transfers it through the restricted
-`matrix-vps-cf` SSH identity, and invokes only the root-owned
-`mcp-catalog-deploy` helper. Deployments validate archive paths and provenance,
-replace the catalog atomically, rebuild only when content or runtime files
-change, roll back on failure, and retry the public health check for one minute.
-The VPS also runs `mcp-catalog-health.timer` hourly. Desktop success state is
-written under `~/Library/Application Support/mcp-catalog/`; failures are logged
-under `~/Library/Logs/` and produce a macOS notification.
+The Mac catalog publisher is retired. The local LaunchAgent and the old GitHub, Hetzner, Matrix notifier, vault access and VPS listener jobs were disabled and unloaded. The separate Matrix listener, MCPJungle and Cloudflare tunnel remain independent. The catalog code below documents the historical desktop workflow. Current shared skills come from the engineering control plane.
 
 The sync requires Python 3 with PyYAML. It includes Knowledge Vault prompts,
 user-level Agents/Claude/Codex skills, the skills currently present on Charm's
