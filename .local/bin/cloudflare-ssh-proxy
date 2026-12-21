@@ -3,9 +3,58 @@ set -euo pipefail
 
 hostname=${1:?usage: cloudflare-ssh-proxy HOSTNAME}
 
-export TUNNEL_SERVICE_TOKEN_ID
-export TUNNEL_SERVICE_TOKEN_SECRET
-TUNNEL_SERVICE_TOKEN_ID=$(/usr/bin/security find-generic-password -w -a "$USER" -s cloudflare-ssh-agent-client-id)
-TUNNEL_SERVICE_TOKEN_SECRET=$(/usr/bin/security find-generic-password -w -a "$USER" -s cloudflare-ssh-agent-client-secret)
+case "$hostname" in
+  ssh-agent-desktop.gauthier.id)
+    credential_source=vault
+    credential_source=vault
+    credential_source=vault
+    credential_source=vault
+    profile=mac-ssh
+    id_key=MAC_SSH_CLOUDFLARE_ACCESS_CLIENT_ID
+    secret_key=MAC_SSH_CLOUDFLARE_ACCESS_CLIENT_SECRET
+    ;;
+  ssh-agent-vps.gauthier.id)
+    credential_source=keychain
+    id_service=personal-systems-matrix-cloudflare-access-client-id
+    secret_service=personal-systems-matrix-cloudflare-access-client-secret
+    ;;
+  ssh-agent-pcp1.gauthier.id)
+    credential_source=vault
+    profile=pcp-ssh
+    id_key=PCP_SSH_CLOUDFLARE_ACCESS_CLIENT_ID
+    secret_key=PCP_SSH_CLOUDFLARE_ACCESS_CLIENT_SECRET
+    ;;
+  ssh-agent-control-plane-[123].gauthier.id)
+    credential_source=keychain
+    id_service=personal-systems-control-plane-cloudflare-access-client-id
+    secret_service=personal-systems-control-plane-cloudflare-access-client-secret
+    ;;
+  ssh-agent-pcp-host-1.gauthier.id)
+    credential_source=keychain
+    id_service=personal-systems-pcp-host-cloudflare-access-client-id
+    secret_service=personal-systems-pcp-host-cloudflare-access-client-secret
+    ;;
+  *)
+    echo "unsupported Cloudflare SSH hostname: $hostname" >&2
+    exit 2
+    ;;
+esac
+
+export TUNNEL_SERVICE_TOKEN_ID TUNNEL_SERVICE_TOKEN_SECRET
+if [[ "${credential_source:-vault}" == keychain ]]; then
+  TUNNEL_SERVICE_TOKEN_ID=$(
+    /usr/bin/security find-generic-password -a "$USER" -s "$id_service" -w
+  )
+  TUNNEL_SERVICE_TOKEN_SECRET=$(
+    /usr/bin/security find-generic-password -a "$USER" -s "$secret_service" -w
+  )
+else
+  TUNNEL_SERVICE_TOKEN_ID=$(
+    "$HOME/.local/bin/vault-runtime-secret" "$profile" "$id_key"
+  )
+  TUNNEL_SERVICE_TOKEN_SECRET=$(
+    "$HOME/.local/bin/vault-runtime-secret" "$profile" "$secret_key"
+  )
+fi
 
 exec /opt/homebrew/bin/cloudflared access ssh --hostname "$hostname"
