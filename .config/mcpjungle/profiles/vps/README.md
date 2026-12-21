@@ -8,8 +8,7 @@ VPS. Runtime secrets live only in `/srv/mcp-platform/secrets`, the root-owned
 
 - `compose.yaml`: PostgreSQL, MCPJungle Enterprise, the read-only FastMCP
   catalog, Prometheus, and cloudflared.
-- `catalog/`: FastMCP 3 catalog server plus a configuration-aware allowlist
-  sync. The generated `catalog/content/` snapshot is deployed but intentionally
+- `catalog/`: FastMCP 3 catalog server. The generated `catalog/content/` snapshot is deployed but intentionally
   ignored; the Knowledge Vault, project repositories, user skill directories,
   and client plugin caches remain canonical.
 - `prometheus.yml`: private MCPJungle metrics scrape.

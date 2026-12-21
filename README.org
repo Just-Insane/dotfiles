@@ -24,7 +24,28 @@ config commit -m "Add bashrc"
 config push
 #+end_src
 
-* TODO Installing dotfiles on a new system
+* Restoring MacStudio safely
+
+Use the =MacStudio= branch with the home directory as its work tree. Inspect
+the checkout for conflicts before replacing existing files. Merge
+=~/.config/dotfiles/home-excludes= into =~/.cfg/info/exclude= for this
+repository only. Keep any existing local patterns. Hiding untracked files
+does not prevent adding them. Stage individual paths, inspect the staged
+diff locally and run the Matrix check and a redacted secret scan before push.
+
+- Keep the rendered Matrix inventory private. Follow =~/.config/mdad/README.md=
+  to provision the template on a new machine.
+- Provision SSH identities, tunnel credentials, the local Vault tunnel and
+  AppRole files separately. Restore owner-only permissions on private files.
+  Review the paths and dependencies in the three LaunchAgents before loading
+  them. The live MCP registry and its permissions are separate private state.
+  The tracked profile groups are legacy templates.
+- Install shared skills through the engineering control plane. Its installer
+  owns the catalog resolver and diagram skill links. Claude hooks depend on
+  the local ccdeck installation under =~/.claude/agent-dag/=.
+- The optional RescueTime hook submits commit subjects of 20 characters or
+  more when =~/.config/rescuetime/api-key= is readable. Leave that file absent
+  to skip submissions. Keep the key and all machine credentials outside Git.
 
 * Restoring the MacStudio shell and Doom Emacs
 
