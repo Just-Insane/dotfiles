@@ -1,43 +1,146 @@
 {
-  "permissions": {
-    "defaultMode": "default"
-  },
-  "enableAllProjectMcpServers": false,
-  "enableWorkflows": true,
-  "enabledPlugins": {
-    "claude-code-setup@claude-plugins-official": true,
-    "feature-dev@claude-plugins-official": true,
-    "pr-review-toolkit@claude-plugins-official": true,
-    "project-artifact@claude-plugins-official": true,
-    "commit-commands@claude-plugins-official": true
-  },
   "theme": "auto",
-  "autoCompactEnabled": true,
-  "fileCheckpointingEnabled": true,
-  "remoteControlAtStartup": true,
-  "inputNeededNotifEnabled": true,
-  "agentPushNotifEnabled": true,
-  "computerUse": true,
   "hooks": {
-    "PostToolUse": [
+    "SessionStart": [
       {
-        "matcher": "Bash",
+        "__agent-dag": true,
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.claude/hooks/remind-knowledge-platform.sh"
+            "command": "/bin/sh -c 'n=$1; shift; [ -x \"$n\" ] || n=$(command -v node) || exit 0; exec \"$n\" \"$@\"' ccdeck-hook '/Users/evie/.claude/agent-dag/ccdeck-node' '/Users/evie/.claude/agent-dag/hook.js' --provider 'claude'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "__agent-dag": true,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'n=$1; shift; [ -x \"$n\" ] || n=$(command -v node) || exit 0; exec \"$n\" \"$@\"' ccdeck-hook '/Users/evie/.claude/agent-dag/ccdeck-node' '/Users/evie/.claude/agent-dag/hook.js' --provider 'claude'",
+            "timeout": 3
           }
         ]
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "__agent-dag": true,
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(pnpm tauri *)",
-            "command": "jq -c '{hookSpecificOutput:{hookEventName:\"PreToolUse\",updatedInput:{command:(\"export APPLE_SIGNING_IDENTITY=\\\"Charm Dev Self-Signed\\\"; \" + .tool_input.command)}}}'"
+            "command": "/bin/sh -c 'n=$1; shift; [ -x \"$n\" ] || n=$(command -v node) || exit 0; exec \"$n\" \"$@\"' ccdeck-hook '/Users/evie/.claude/agent-dag/ccdeck-node' '/Users/evie/.claude/agent-dag/hook.js' --provider 'claude'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "__agent-dag": true,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'n=$1; shift; [ -x \"$n\" ] || n=$(command -v node) || exit 0; exec \"$n\" \"$@\"' ccdeck-hook '/Users/evie/.claude/agent-dag/ccdeck-node' '/Users/evie/.claude/agent-dag/hook.js' --provider 'claude'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "__agent-dag": true,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'n=$1; shift; [ -x \"$n\" ] || n=$(command -v node) || exit 0; exec \"$n\" \"$@\"' ccdeck-hook '/Users/evie/.claude/agent-dag/ccdeck-node' '/Users/evie/.claude/agent-dag/hook.js' --provider 'claude'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "__agent-dag": true,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'n=$1; shift; [ -x \"$n\" ] || n=$(command -v node) || exit 0; exec \"$n\" \"$@\"' ccdeck-hook '/Users/evie/.claude/agent-dag/ccdeck-node' '/Users/evie/.claude/agent-dag/hook.js' --provider 'claude'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "__agent-dag": true,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'n=$1; shift; [ -x \"$n\" ] || n=$(command -v node) || exit 0; exec \"$n\" \"$@\"' ccdeck-hook '/Users/evie/.claude/agent-dag/ccdeck-node' '/Users/evie/.claude/agent-dag/hook.js' --provider 'claude'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "__agent-dag": true,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'n=$1; shift; [ -x \"$n\" ] || n=$(command -v node) || exit 0; exec \"$n\" \"$@\"' ccdeck-hook '/Users/evie/.claude/agent-dag/ccdeck-node' '/Users/evie/.claude/agent-dag/hook.js' --provider 'claude'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "__agent-dag": true,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'n=$1; shift; [ -x \"$n\" ] || n=$(command -v node) || exit 0; exec \"$n\" \"$@\"' ccdeck-hook '/Users/evie/.claude/agent-dag/ccdeck-node' '/Users/evie/.claude/agent-dag/hook.js' --provider 'claude'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "__agent-dag": true,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'n=$1; shift; [ -x \"$n\" ] || n=$(command -v node) || exit 0; exec \"$n\" \"$@\"' ccdeck-hook '/Users/evie/.claude/agent-dag/ccdeck-node' '/Users/evie/.claude/agent-dag/hook.js' --provider 'claude'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "__agent-dag": true,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'n=$1; shift; [ -x \"$n\" ] || n=$(command -v node) || exit 0; exec \"$n\" \"$@\"' ccdeck-hook '/Users/evie/.claude/agent-dag/ccdeck-node' '/Users/evie/.claude/agent-dag/hook.js' --provider 'claude'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "__agent-dag": true,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'n=$1; shift; [ -x \"$n\" ] || n=$(command -v node) || exit 0; exec \"$n\" \"$@\"' ccdeck-hook '/Users/evie/.claude/agent-dag/ccdeck-node' '/Users/evie/.claude/agent-dag/hook.js' --provider 'claude'",
+            "timeout": 3
           }
         ]
       }
