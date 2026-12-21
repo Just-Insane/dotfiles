@@ -25,3 +25,53 @@ config push
 #+end_src
 
 * TODO Installing dotfiles on a new system
+
+* Restoring the MacStudio shell and Doom Emacs
+
+Edit =~/.zshrc.org= and =~/.doom.d/config.org=, then tangle each with
+=C-c C-v t= in Org. Keep the generated =~/.zshrc=, =config.el=, =init.el=
+and =packages.el= alongside their sources. The login profile is =~/.zprofile=.
+
+Keep =~/.zshenv= private. Merge these nonsecret settings into it on a new Mac
+so the Cargo wrapper has its target directory and Playwright uses temporary
+storage. Preserve any existing local configuration.
+
+#+begin_src zsh :tangle no
+[[ -f "$HOME/.cargo/env" ]] && . "$HOME/.cargo/env"
+export CARGO_TARGET_DIR="${TMPDIR%/}/cargo-target-${USER}"
+export PLAYWRIGHT_BROWSERS_PATH="${TMPDIR%/}/ms-playwright-${USER}"
+#+end_src
+
+The terminal uses Oh My Zsh, Powerlevel10k and MesloLGS NF at 12 pt. Install
+the Homebrew fzf shell scripts for =~/.fzf.zsh=. The tmuxinator profiles
+assume the project paths in =~/.config/tmuxinator/= exist. Check them before
+launching a profile. Opening a normal interactive shell outside tmux can
+start the configured Matrix connection and Claude remote-control sessions.
+
+On this Mac, Emacs 31.1 uses Doom 2.2.4 in =~/.emacs.d/= and the =dashboard=
+module. Run =~/.emacs.d/bin/doom sync --env= from a fresh login shell after
+restoring Doom, then run =~/.emacs.d/bin/doom doctor=. Test =et= and =ec=
+for terminal and graphical frames. Open =M-x vterm= and run a command to
+check the native module separately. This setup uses CMake and Homebrew
+libvterm. Rebuild the module locally when needed.
+
+* NotebookLM on the MacStudio branch
+
+The [[https://github.com/ArtemXTech/personal-os-skills/tree/main/skills/notebooklm][NotebookLM skill]] uses two CLI packages. Install them in separate uv tool environments.
+
+#+begin_src sh
+uv tool install notebooklm-mcp-cli
+UV_TOOL_BIN_DIR="$HOME/.local/share/notebooklm-py/bin" uv tool install 'notebooklm-py[browser]'
+NODE_USE_SYSTEM_CA=1 "$(uv tool dir)/notebooklm-py/bin/python" -m playwright install chromium
+#+end_src
+
+The shell selects the launchers in =~/.local/libexec/notebooklm=. Use =nlm= for
+queries and source listing and =notebooklm= for notebook creation and loading.
+An MCP client that launches the server by absolute path should use
+=~/.local/libexec/notebooklm/notebooklm-mcp=, which selects the server from
+=notebooklm-mcp-cli=.
+
+On macOS, the launchers use the managed Cloudflare Gateway CA if it is trusted
+in the System keychain. The combined CA bundle is generated locally and used
+only by these commands. They also enable Node's system CA support for
+Playwright when available. Existing authentication storage stays with each tool.

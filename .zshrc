@@ -56,10 +56,9 @@ zstyle ':omz:update' frequency 13
 # Uncomment the following line to disable auto-setting terminal title.
 # DISABLE_AUTO_TITLE="true"
 
-# Uncomment the following line to enable command auto-correction.
-# Disabled in VS Code — ZSH correction prompts "correct x to y? [nyae]" which
-# hangs agent terminals waiting for user input.
-[[ "$TERM_PROGRAM" != "vscode" ]] && ENABLE_CORRECTION="true"
+# Keep command spelling literal in every terminal profile.
+ENABLE_CORRECTION="false"
+unsetopt correct correctall
 
 # Uncomment the following line to display red dots whilst waiting for completion.
 # You can also set it to another string to have that shown instead of the default red dots.
@@ -169,7 +168,7 @@ else
       encode64
       extract
       git
-      github
+      gh
       gitignore
       history
       kubectl
@@ -200,11 +199,21 @@ zstyle ':completion::complete:*' cache-path "${XDG_CACHE_HOME:-$HOME/.cache}/zsh
 
 ZSH_THEME=""
 (( _shell_has_tty )) && ZSH_THEME="powerlevel10k/powerlevel10k"
+# Register Docker's completion before Oh My Zsh runs compinit.
+if [[ -d "$HOME/.docker/completions" ]]; then
+    fpath=("$HOME/.docker/completions" ${fpath:#$HOME/.docker/completions})
+fi
 source "$ZSH/oh-my-zsh.sh"
 
 # Emacs paths
-export PATH="/usr/texbin:$PATH"
-export PATH="$HOME/.config/emacs/bin:$PATH"
+[[ -d /Library/TeX/texbin ]] && path=(/Library/TeX/texbin $path)
+for _doom_bin in "$HOME/.config/emacs/bin" "$HOME/.emacs.d/bin"; do
+    if [[ -x "$_doom_bin/doom" ]]; then
+        export PATH="$_doom_bin:$PATH"
+        break
+    fi
+done
+unset _doom_bin
 
 # User specific environment
 if ! [[ "$PATH" =~ "$HOME/.local/bin:$HOME/bin:" ]]
@@ -217,18 +226,15 @@ export GOPATH=$HOME/go
 export GOROOT="/opt/homebrew/opt/go/libexec"
 export PATH="$PATH:${GOPATH}/bin:${GOROOT}/bin"
 
-# NVM paths - lazy load for faster shell startup (~500ms saved per terminal)
+# Homebrew Node is the default. Load nvm when a project explicitly needs it.
 export NVM_DIR="$HOME/.nvm"
-_load_nvm() {
-    unset -f nvm node npm npx pnpm
-    [ -s "$(brew --prefix nvm)/nvm.sh" ] && \. "$(brew --prefix nvm)/nvm.sh"
-    [ -s "/opt/homebrew/opt/nvm/etc/bash_completion.d/nvm" ] && \. "/opt/homebrew/opt/nvm/etc/bash_completion.d/nvm"
-}
-nvm()  { _load_nvm; nvm  "$@"; }
-node() { _load_nvm; node "$@"; }
-npm()  { _load_nvm; npm  "$@"; }
-npx()  { _load_nvm; npx  "$@"; }
-pnpm() { _load_nvm; pnpm "$@"; }
+if [[ -s /opt/homebrew/opt/nvm/nvm.sh ]]; then
+    nvm() {
+        unfunction nvm
+        source /opt/homebrew/opt/nvm/nvm.sh --no-use || return
+        nvm "$@"
+    }
+fi
 
 # Both clients start a daemon on demand via the empty alternate editor.
 export ALTERNATE_EDITOR=""
@@ -251,12 +257,9 @@ else
 fi
 
 export PYENV_ROOT="$HOME/.pyenv"
-command -v pyenv >/dev/null || export PATH="$PYENV_ROOT/bin:$PATH"
-
-# Clean up stale pyenv rehash lock on every shell start.
-# pyenv rehash finishes in <5s; any surviving lock is orphaned (killed process).
-# Removing it here is safe — no pyenv rehash spans across shell starts.
-rm -f "${PYENV_ROOT:-$HOME/.pyenv}/shims/.pyenv-shim" 2>/dev/null
+if ! command -v pyenv >/dev/null && [[ -d "$PYENV_ROOT/bin" ]]; then
+    path=("$PYENV_ROOT/bin" $path)
+fi
 
 # Cache pyenv init output - regenerate only when the pyenv binary changes
 _pyenv_init_cache="${XDG_CACHE_HOME:-$HOME/.cache}/pyenv-init.zsh"
@@ -267,6 +270,9 @@ if command -v pyenv >/dev/null; then
     source "$_pyenv_init_cache"
 fi
 unset _pyenv_init_cache
+
+# Resolve NotebookLM consistently for the CLI and its subprocesses.
+[[ -d "$HOME/.local/libexec/notebooklm" ]] && path=("$HOME/.local/libexec/notebooklm" $path)
 
 # eval $(thefuck --alias fuck)
 alias powershell="pwsh"
@@ -301,71 +307,24 @@ alias gwl='git worktree list'
 alias gwa='git worktree add'
 alias gwr='git worktree remove'
 
-# bat: cat with syntax highlighting (brew install bat)
-# Disabled in VS Code - bat's ANSI/decoration output breaks Copilot agent terminal reads
+# Keep standard command names compatible with their usual flags.
+# Use bat, eza, dust, rg, xh, btop, delta, fd and duf explicitly.
+unalias cat ls du cp grep curl top diff find df 2>/dev/null || true
+unfunction diff 2>/dev/null || true
 if [[ "$TERM_PROGRAM" != "vscode" ]] && command -v bat >/dev/null; then
-    alias cat='bat --style=plain --pager=never'
     export MANPAGER="sh -c 'col -bx | bat -l man -p'"
     export BAT_THEME="Solarized (dark)"
 fi
 
-# eza: modern ls with icons (brew install eza)
-# Disabled in VS Code - icons require Nerd Font; may not render in all VS Code terminals
 if [[ "$TERM_PROGRAM" != "vscode" ]] && command -v eza >/dev/null; then
-    alias ls='eza'
     alias ll='eza -la --icons --git --group-directories-first --time-style=long-iso'
     alias la='eza -la --icons --git --group-directories-first --time-style=long-iso'
     alias lt='eza --tree --icons --git-ignore'
 fi
 
-# dust: visual disk usage tree (brew install dust)
-# --reverse: show largest at bottom so biggest offenders are visible without scrolling
-if command -v dust >/dev/null; then
-    alias du='dust --reverse'
-fi
-
-# cp → rsync: archive mode preserves permissions/timestamps/symlinks; shows progress
-# Use \cp or command cp to bypass when you need plain cp behaviour
-alias cp='rsync -ah --progress'
-
-# rg: ripgrep replaces grep - faster, respects .gitignore, Unicode-aware
-# --smart-case: case-insensitive unless the pattern contains uppercase
-# Disabled in VS Code — rg rejects GNU grep flags (e.g. -E encoding arg), breaking
-# agent/script commands that call grep with standard flags.
-if [[ "$TERM_PROGRAM" != "vscode" ]] && command -v rg >/dev/null; then
-    alias grep='rg --smart-case'
-fi
-
-# xh: modern curl replacement - cleaner syntax, auto-detects JSON
-# --follow: follow redirects (off by default in curl); --timeout: fail fast
-if command -v xh >/dev/null; then
-    alias curl='xh --follow --timeout=30'
-fi
-
-# btop: modern top with graphs and mouse support
-if command -v btop >/dev/null; then
-    alias top='btop'
-fi
-
-# delta: syntax-highlighted diff (also used as git pager)
-# Note: delta reads unified diff format from stdin or takes two files directly
-if command -v delta >/dev/null; then
-    alias diff='delta'
-fi
-
-# fd: fast find replacement - respects .gitignore, simpler syntax
-# ⚠ syntax differs: `fd pattern` vs `find . -name pattern`; use \find to bypass
-# Disabled in VS Code — fd syntax is incompatible with POSIX find flags used by
-# agent/script commands.
-if [[ "$TERM_PROGRAM" != "vscode" ]] && command -v fd >/dev/null; then
-    alias find='fd'
-fi
-
-# duf: disk usage by filesystem (replaces df)
-# OMZ common-aliases sets duf='du -sh *' which would intercept — unalias it first
+# Oh My Zsh's duf alias shadows the installed program.
 if command -v duf >/dev/null; then
     unalias duf 2>/dev/null
-    alias df='duf'
 fi
 
 vterm_printf() {
@@ -577,22 +536,25 @@ mssh() {
 # --- end mssh ---
 
 # Added by LM Studio CLI (lms)
-export PATH="$PATH:/Users/evie/.lmstudio/bin"
+[[ -d "$HOME/.lmstudio/bin" ]] && path+=("$HOME/.lmstudio/bin")
 # End of LM Studio CLI section
 
 # tmuxinator
-export PATH="$PATH:/opt/homebrew/lib/ruby/gems/4.0.0/bin"
-source /opt/homebrew/lib/ruby/gems/4.0.0/gems/tmuxinator-3.4.0/completion/tmuxinator.zsh
+_tmuxinator_completions=(/opt/homebrew/lib/ruby/gems/*/gems/tmuxinator-*/completion/tmuxinator.zsh(N))
+if (( ${#_tmuxinator_completions} )); then
+    _tmuxinator_completions=(${(On)_tmuxinator_completions})
+    _tmuxinator_gem="${_tmuxinator_completions[1]:h:h:h:h}"
+    if [[ -x "$_tmuxinator_gem/bin/tmuxinator" ]]; then
+        path+=("$_tmuxinator_gem/bin")
+        source "${_tmuxinator_completions[1]}"
+        compdef _tmuxinator tmuxinator
+    fi
+fi
+unset _tmuxinator_completions _tmuxinator_gem
 
 # Charm 2.0 local dev: stable self-signed identity so the Tauri app's Keychain
 # ACL survives rebuilds (ad-hoc signing rehashes on every build otherwise).
 export APPLE_SIGNING_IDENTITY="Charm Dev Self-Signed"
-
-# The following lines have been added by Docker Desktop to enable Docker CLI completions.
-fpath=(/Users/evie/.docker/completions $fpath)
-autoload -Uz compinit
-compinit
-# End of Docker CLI completions
 
 # Block local `cargo test` — the shared Cargo target dir
 # ($CARGO_TARGET_DIR, see .zshenv) grew to ~90GB from repeated local test
@@ -604,5 +566,10 @@ cargo() {
     echo "Override once with: CARGO_TEST_LOCAL_OK=1 cargo test ..." >&2
     return 1
   fi
+  mkdir -p "$CARGO_TARGET_DIR"
+  touch "$CARGO_TARGET_DIR/.last-used"
   command cargo "$@"
+  local cargo_status=$?
+  touch "$CARGO_TARGET_DIR/.last-used"
+  return $cargo_status
 }

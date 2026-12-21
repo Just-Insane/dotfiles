@@ -99,7 +99,6 @@
 
 (setq doom-modeline-enable-word-count t)
 
-(doom-load-envvars-file "~/.doom.d/myenv")
 (after! auth-source
   (setq auth-sources (nreverse auth-sources)))
 

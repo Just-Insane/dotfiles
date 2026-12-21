@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+
+case ${0##*/} in
+    nlm|notebooklm-mcp) tool="$HOME/.local/bin/${0##*/}" ;;
+    notebooklm) tool="$HOME/.local/share/notebooklm-py/bin/notebooklm" ;;
+    *) printf '%s\n' 'Invoke this launcher as nlm, notebooklm, or notebooklm-mcp.' >&2; exit 64 ;;
+esac
+
+if [ ! -x "$tool" ]; then
+    printf 'NotebookLM executable is missing: %s\n' "$tool" >&2
+    exit 127
+fi
+
+# Combine the standard CA bundle with the managed CA currently trusted by macOS.
+# Keep this local so certificate rotation does not require a dotfiles change.
+prepare_bundle() (
+    umask 077
+    mkdir -p "$cache" || exit 1
+    pending=$(/usr/bin/mktemp "$cache/ca.XXXXXX") || exit 1
+    trap '/bin/rm -f "$pending"' 0
+    /usr/bin/security find-certificate -c 'Gateway CA - Cloudflare Managed G1' \
+        -p /Library/Keychains/System.keychain > "$pending" 2>/dev/null &&
+    /usr/bin/security verify-cert -c "$pending" -p basic >/dev/null 2>&1 &&
+    /bin/cat /etc/ssl/cert.pem >> "$pending" &&
+    /bin/mv -f "$pending" "$cache/ca.pem"
+)
+
+if [ "$(uname -s)" = Darwin ]; then
+    cache="${XDG_CACHE_HOME:-$HOME/.cache}/notebooklm-cli"
+    if [ -z "${SSL_CERT_FILE:-}" ] && prepare_bundle; then
+        export SSL_CERT_FILE="$cache/ca.pem"
+    fi
+    export NODE_USE_SYSTEM_CA="${NODE_USE_SYSTEM_CA:-1}"
+fi
+
+exec "$tool" "$@"

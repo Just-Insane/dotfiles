@@ -1,0 +1,23 @@
+name: claude
+root: ~
+
+windows:
+  - General:
+      root: ~
+      panes:
+        - shell
+
+  - Charm:
+      root: ~/git/Charm
+      panes:
+        - shell
+
+  - MDAD:
+      root: ~/git/matrix-docker-ansible-deploy
+      panes:
+        - shell
+
+  - Knowledge-Platform:
+      root: ~/git/Knowledge-Platform
+      panes:
+        - shell

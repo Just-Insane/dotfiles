@@ -1,0 +1,8 @@
+name: scratch
+root: ~
+
+windows:
+  - scratch:
+      root: ~
+      panes:
+        - shell

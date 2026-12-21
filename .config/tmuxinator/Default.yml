@@ -1,0 +1,8 @@
+name: Default
+root: ~
+
+windows:
+  - General: ~
+  - Charm: ~/git/Charm
+  - MDAD: ~/git/matrix-docker-ansible-deploy
+  - Matrix: ~
