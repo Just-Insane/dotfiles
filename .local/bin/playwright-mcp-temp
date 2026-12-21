@@ -1,0 +1,11 @@
+#!/bin/zsh
+set -euo pipefail
+
+temp_root=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)
+case "$temp_root" in
+  /var/folders/*/T/|/private/var/folders/*/T/) ;;
+  *) print -u2 "Refusing unexpected temporary root: $temp_root"; exit 64 ;;
+esac
+
+export PLAYWRIGHT_BROWSERS_PATH="${temp_root%/}/ms-playwright-evie"
+exec "$@"
