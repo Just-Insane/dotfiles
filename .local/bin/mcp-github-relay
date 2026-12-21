@@ -2,7 +2,7 @@
 set -euo pipefail
 
 export GITHUB_PERSONAL_ACCESS_TOKEN
-GITHUB_PERSONAL_ACCESS_TOKEN=$(/usr/bin/security find-generic-password -w -a "$USER" -s mcp-github-personal-access-token)
+GITHUB_PERSONAL_ACCESS_TOKEN=$("$HOME/.local/bin/bws-runtime-secret" MCP_GITHUB_PERSONAL_ACCESS_TOKEN)
 
 exec /Users/evie/.nvm/versions/node/v24.14.1/bin/node \
   /Users/evie/.local/share/mcp-relay/node_modules/supergateway/dist/index.js \

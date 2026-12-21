@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-sentry_token=$(/usr/bin/security find-generic-password -w -a "$USER" -s mcp-sentry-access-token)
+sentry_token=$("$HOME/.local/bin/bws-runtime-secret" MCP_SENTRY_ACCESS_TOKEN)
 export SENTRY_ACCESS_TOKEN="$sentry_token"
 
 exec /Users/evie/.nvm/versions/node/v24.14.1/bin/node \
